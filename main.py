@@ -428,8 +428,10 @@ def _gemini_generate(image: bytes, media_type: str, prompt: str):
         contents=[prompt, image_part],
         config=types.GenerateContentConfig(
             system_instruction=SYSTEM_PROMPT,
+            # JSON mode only: validate the returned JSON with VisionResult below.
+            # Passing this Pydantic schema directly can raise ValueError in the
+            # SDK for nested dynamic-map fields such as indicator_readings.
             response_mime_type="application/json",
-            response_schema=VisionResult,
             temperature=0.2,
             max_output_tokens=1800,
         ),
@@ -465,134 +467,4 @@ async def call_gemini_vision(image: bytes, media_type: str, asset: str, timefram
             raise ApiError(429, "gemini_rate_limited", "Gemini-এর rate limit শেষ হয়েছে। কিছুক্ষণ পরে চেষ্টা করুন।")
         if code in (400, 413):
             raise ApiError(422, "gemini_bad_request", "ছবিটি Gemini-তে প্রসেস করা যায়নি। অন্য একটি স্পষ্ট স্ক্রিনশট দিন।")
-        raise ApiError(502, "gemini_error", "Gemini সার্ভিসে সমস্যা হয়েছে। কিছুক্ষণ পরে আবার চেষ্টা করুন।")
-
-    raw = getattr(resp, "text", None)
-    if not raw:
-        raise ApiError(502, "gemini_empty_output", "Gemini থেকে বিশ্লেষণের উত্তর আসেনি। আবার চেষ্টা করুন।")
-    try:
-        data = json.loads(raw)
-        data = {k: _trim(v) for k, v in data.items()}
-        data["bias_score"] = int(clamp(int(data.get("bias_score", 0)), -100, 100))
-        return VisionResult.model_validate(data)
-    except (json.JSONDecodeError, TypeError, ValueError, ValidationError):
-        log.warning("Gemini returned invalid structured output")
-        raise ApiError(502, "gemini_bad_output", "Gemini-এর উত্তর সঠিক ফরম্যাটে আসেনি। আবার চেষ্টা করুন।")
-
-
-# ---------------------------------------------------------------------------
-# ৬. Vision + লোকাল ইন্ডিকেটর মেশানো
-# ---------------------------------------------------------------------------
-def merge(local: Optional[dict], vision: Optional[VisionResult]) -> dict:
-    notes: list[str] = []
-    vis_ok = vision is not None and vision.chart_readable
-    if vision is not None and not vision.chart_readable:
-        notes.append("ছবিটি পড়ার মতো স্পষ্ট চার্ট নয়, তাই ভিশন বিশ্লেষণ বাদ দেওয়া হয়েছে।")
-
-    if local and vis_ok:
-        score = int(round(0.5 * local["score"] + 0.5 * vision.bias_score))  # type: ignore[union-attr]
-        decision = decide(score)
-        ld, vd = decide(local["score"]), decide(vision.bias_score)  # type: ignore[union-attr]
-        if {ld, vd} == {"CALL", "PUT"}:
-            decision = "WAIT"
-            notes.append("ডেটা-ইন্ডিকেটর ও চার্ট-ছবির ঝোঁক পরস্পরবিরোধী (একটি CALL, অন্যটি PUT) — তাই WAIT।")
-        source = "combined"
-    elif vis_ok:
-        score, decision, source = vision.bias_score, decide(vision.bias_score), "image"  # type: ignore[union-attr]
-    elif local:
-        score, decision, source = local["score"], local["decision"], "candles"
-    else:
-        score, decision, source = 0, "WAIT", "image"
-        notes.append("বিশ্লেষণের মতো পর্যাপ্ত তথ্য নেই।")
-
-    parts = [f"চূড়ান্ত সিদ্ধান্ত: {decision} (স্কোর {score:+d}, {strength_label(score)} confluence)।"]
-    if vis_ok and vision.explanation_bn:  # type: ignore[union-attr]
-        parts.append("চার্ট ছবি থেকে: " + vision.explanation_bn)  # type: ignore[union-attr]
-    if local:
-        parts.append("ইন্ডিকেটর হিসাব থেকে: " + local["explanation_bn"])
-    parts += notes
-    if decision == "WAIT" and not notes:
-        parts.append("স্পষ্ট সুবিধা না থাকায় অপেক্ষা করাই নিয়মসম্মত।")
-
-    return {"decision": decision, "score": score, "strength": strength_label(score), "source": source, "explanation_bn": " ".join(parts)}
-
-
-# ---------------------------------------------------------------------------
-# ৭. এন্ডপয়েন্ট
-# ---------------------------------------------------------------------------
-@app.get("/health")
-async def health():
-    return {"status": "ok", "gemini_configured": bool(GEMINI_API_KEY), "model": GEMINI_MODEL, "max_upload_mb": MAX_UPLOAD_MB, "auth_required": bool(APP_TOKEN)}
-
-
-@app.post("/api/analyze-candles")
-async def api_analyze_candles(request: Request, body: CandlesRequest, x_api_token: Optional[str] = Header(default=None)):
-    check_access(request, x_api_token)
-    local = analyze_candles(body.candles)
-    final = merge(local, None)
-    return {
-        "ok": True, "request_id": request.state.rid,
-        "asset": clean_label(body.asset, "UNKNOWN"), "timeframe": clean_label(body.timeframe, "M1"),
-        **final, "factors": local["factors"], "patterns": local["patterns"], "indicators": local["indicators"],
-        "vision": None, "model": None, "disclaimer": DISCLAIMER,
-    }
-
-
-@app.post("/api/analyze-image")
-async def api_analyze_image(
-    request: Request,
-    file: UploadFile = File(..., description="চার্টের স্ক্রিনশট (PNG/JPG/WEBP/GIF)"),
-    asset: str = Form("UNKNOWN"),
-    timeframe: str = Form("M1"),
-    candles_json: Optional[str] = Form(None, description="ঐচ্ছিক: [{o,h,l,c}, ...] — দিলে RSI/EMA/MACD সার্ভারে হিসাব হয়"),
-    x_api_token: Optional[str] = Header(default=None),
-):
-    check_access(request, x_api_token)
-    asset, timeframe = clean_label(asset, "UNKNOWN"), clean_label(timeframe, "M1")
-
-    image = await read_limited(file, MAX_UPLOAD_BYTES)
-    if not image:
-        raise ApiError(400, "empty_file", "ফাইলটি খালি।")
-    media_type = sniff_image(image)
-    if not media_type:
-        raise ApiError(415, "unsupported_type", "শুধু PNG, JPG, WEBP বা GIF ছবি দিন।")
-
-    local = None
-    if candles_json:
-        try:
-            raw = json.loads(candles_json)
-            req = CandlesRequest(asset=asset, timeframe=timeframe, candles=raw[-1000:])
-            local = analyze_candles(req.candles)
-        except (json.JSONDecodeError, TypeError, ValidationError) as e:
-            raise ApiError(422, "bad_candles", f"candles_json ঠিক নেই: কমপক্ষে ৩৫টি বৈধ {{o,h,l,c}} ক্যান্ডেল দিন। ({type(e).__name__})")
-
-    t0 = time.monotonic()
-    vision = await call_gemini_vision(image, media_type, asset, timeframe, local)
-    log.info("analyze-image rid=%s asset=%s tf=%s bytes=%d ms=%d", request.state.rid, asset, timeframe, len(image), (time.monotonic() - t0) * 1000)
-
-    final = merge(local, vision)
-    return {
-        "ok": True, "request_id": request.state.rid, "asset": asset, "timeframe": timeframe,
-        **final,
-        "factors": local["factors"] if local else [],
-        "patterns": local["patterns"] if local else [],
-        "indicators": local["indicators"] if local else None,
-        "vision": vision.model_dump(),
-        "model": GEMINI_MODEL,
-        "disclaimer": DISCLAIMER,
-    }
-
-
-# ---------------------------------------------------------------------------
-# ৮. ফ্রন্টএন্ড সার্ভ করা (ঐচ্ছিক): static/index.html থাকলে http://localhost:8000/ এ খুলবে
-#    এতে CORS সমস্যা হয় না কারণ ফ্রন্টএন্ড ও API একই ঠিকানায়।
-#    এটি সবসময় সবার শেষে থাকতে হবে।
-# ---------------------------------------------------------------------------
-_static = Path(__file__).parent / "static"
-if _static.is_dir():
-    app.mount("/", StaticFiles(directory=str(_static), html=True), name="static")
-
-
-if __name__ == "__main__":
-    import uvicorn
-    uvicorn.run("main:app", host=HOST, port=PORT, reload=False)
+        raise ApiError(502, "g
