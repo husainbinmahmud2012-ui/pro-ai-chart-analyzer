@@ -468,3 +468,20 @@ async def call_gemini_vision(image: bytes, media_type: str, asset: str, timefram
         if code in (400, 413):
             raise ApiError(422, "gemini_bad_request", "ছবিটি Gemini-তে প্রসেস করা যায়নি। অন্য একটি স্পষ্ট স্ক্রিনশট দিন।")
         raise ApiError(502, "g
+                               raise ApiError(502, "gemini_error", "Gemini সার্ভিসে সমস্যা হয়েছে। কিছুক্ষণ পরে আবার চেষ্টা করুন।")
+
+    try:
+        if not resp.text:
+            raise ValueError("Gemini returned empty response")
+
+        data = json.loads(resp.text)
+        data = _trim(data)
+        return VisionResult.model_validate(data)
+
+    except (json.JSONDecodeError, ValidationError, ValueError) as e:
+        log.error("Gemini response parsing error: %s", type(e).__name__)
+        raise ApiError(
+            502,
+            "gemini_invalid_response",
+            "Gemini সঠিক বিশ্লেষণ দিতে পারেনি। আবার চেষ্টা করুন।"
+  )
