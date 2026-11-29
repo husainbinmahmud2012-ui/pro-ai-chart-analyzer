@@ -1,0 +1,1170 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#02040b">
+<meta name="color-scheme" content="dark">
+<meta name="robots" content="noindex">
+<title>NEXUS AI — Chart Analyzer</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 46 46'%3E%3Crect width='46' height='46' rx='14' fill='%232f7bff'/%3E%3Cpath d='M14 32V14l18 18V14' fill='none' stroke='white' stroke-width='3.4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+Bengali:wght@400;500;600;700&family=Sora:wght@600;700;800&display=swap" rel="stylesheet">
+<style>
+:root{
+  --bg:#02040b;
+  --ink:#eaf1ff;
+  --ink-2:#c9d7f6;
+  --muted:#8a9bc4;
+  --blue:#2f7bff;
+  --blue-2:#5aa8ff;
+  --cyan:#38d6ff;
+  --call:#16e3a0;
+  --put:#ff4b6e;
+  --wait:#ffb84a;
+  --line:rgba(110,160,255,.16);
+  --line-2:rgba(110,160,255,.32);
+  --r:22px;
+  --font:"Inter","Noto Sans Bengali",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+  --display:"Sora","Inter","Noto Sans Bengali",system-ui,sans-serif;
+}
+*{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
+[hidden]{display:none!important}
+html{background:var(--bg);color-scheme:dark;-webkit-text-size-adjust:100%;text-size-adjust:100%;scroll-behavior:smooth}
+body{
+  min-height:100vh;min-height:100dvh;font-family:var(--font);color:var(--ink);line-height:1.55;
+  -webkit-font-smoothing:antialiased;overflow-x:hidden;overflow-wrap:anywhere;
+  padding:0 env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+}
+body.locked{overflow:hidden}
+button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;touch-action:manipulation}
+button:disabled{cursor:not-allowed}
+svg{flex:none}
+:focus-visible{outline:2px solid var(--cyan);outline-offset:3px;border-radius:10px}
+
+/* ---------- Background (static gradients + one slow glow; cheap on mid-range phones) ---------- */
+.bg{position:fixed;inset:0;z-index:-1;pointer-events:none;overflow:hidden;
+  background:
+    radial-gradient(100% 60% at 50% -10%,rgba(30,76,200,.55),transparent 70%),
+    radial-gradient(80% 50% at 110% 105%,rgba(56,214,255,.14),transparent 70%),
+    radial-gradient(70% 40% at -10% 60%,rgba(47,123,255,.12),transparent 70%),
+    linear-gradient(180deg,#050b20 0%,#02040b 65%)}
+.bg::before{content:"";position:absolute;inset:0;opacity:.55;
+  background-image:linear-gradient(rgba(110,160,255,.055) 1px,transparent 1px),linear-gradient(90deg,rgba(110,160,255,.055) 1px,transparent 1px);
+  background-size:36px 36px;
+  -webkit-mask-image:radial-gradient(75% 50% at 50% 12%,#000,transparent);
+  mask-image:radial-gradient(75% 50% at 50% 12%,#000,transparent)}
+.bg::after{content:"";position:absolute;left:50%;top:-22vmax;width:80vmax;height:80vmax;margin-left:-40vmax;border-radius:50%;
+  background:radial-gradient(circle,rgba(47,123,255,.26),transparent 62%);
+  animation:breathe 9s ease-in-out infinite alternate;will-change:transform,opacity}
+@keyframes breathe{from{transform:scale(.9);opacity:.6}to{transform:scale(1.08);opacity:1}}
+
+/* ---------- Top bar ---------- */
+.topbar{position:sticky;top:0;z-index:30;padding-top:env(safe-area-inset-top);
+  background:linear-gradient(180deg,rgba(2,4,11,.92),rgba(2,4,11,.7));
+  -webkit-backdrop-filter:blur(14px) saturate(140%);backdrop-filter:blur(14px) saturate(140%);
+  border-bottom:1px solid var(--line)}
+.topbar-in{max-width:560px;margin:0 auto;display:flex;align-items:center;gap:12px;padding:10px 16px}
+.logo{width:42px;height:42px;filter:drop-shadow(0 0 12px rgba(47,123,255,.7))}
+.brand{min-width:0;flex:1}
+.brand h1{font-family:var(--display);font-size:15.5px;font-weight:800;letter-spacing:.13em;line-height:1.2;
+  background:linear-gradient(90deg,#fff,#a9ccff 60%,#5aa8ff);-webkit-background-clip:text;background-clip:text;color:transparent}
+.status{display:flex;align-items:center;gap:7px;margin-top:3px;font-size:10.5px;font-weight:600;letter-spacing:.15em;text-transform:uppercase;color:var(--muted)}
+.pulse{width:7px;height:7px;border-radius:50%;flex:none;background:var(--wait);box-shadow:0 0 8px var(--wait)}
+.status[data-state="checking"] .pulse{animation:pulse 1s ease-in-out infinite}
+.status[data-state="online"] .pulse{background:var(--call);box-shadow:0 0 9px var(--call);animation:pulse 2.4s ease-in-out infinite}
+.status[data-state="offline"] .pulse{background:var(--put);box-shadow:0 0 9px var(--put)}
+@keyframes pulse{50%{opacity:.35}}
+.icon-btn{width:44px;height:44px;flex:none;border-radius:14px;display:grid;place-items:center;color:#cfe0ff;
+  background:rgba(47,123,255,.1);border:1px solid var(--line-2);transition:background .2s,transform .15s}
+.icon-btn:active{transform:scale(.93);background:rgba(47,123,255,.24)}
+
+/* ---------- Layout / cards ---------- */
+.app{width:100%;max-width:560px;margin:0 auto;padding:16px 16px 40px;display:flex;flex-direction:column;gap:16px}
+.card{
+  --b1:rgba(94,160,255,.55);--b2:rgba(56,214,255,.38);
+  position:relative;border-radius:var(--r);padding:18px;
+  background:linear-gradient(160deg,rgba(22,38,84,.56),rgba(8,14,34,.62));
+  box-shadow:0 22px 44px -24px rgba(0,0,0,.9),0 0 34px -14px rgba(47,123,255,.4),inset 0 1px 0 rgba(255,255,255,.06);
+  animation:rise .55s cubic-bezier(.2,.8,.2,1) both;
+}
+.card::before{content:"";position:absolute;inset:0;border-radius:inherit;padding:1px;pointer-events:none;
+  background:linear-gradient(140deg,var(--b1),rgba(94,160,255,.07) 42%,var(--b2));
+  -webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);
+  -webkit-mask-composite:xor;mask:linear-gradient(#000 0 0) content-box exclude,linear-gradient(#000 0 0);
+  mask-composite:exclude}
+.glass{-webkit-backdrop-filter:blur(14px) saturate(140%);backdrop-filter:blur(14px) saturate(140%)}
+@keyframes rise{from{opacity:0;transform:translate3d(0,14px,0)}to{opacity:1;transform:none}}
+.card-h{display:flex;align-items:center;gap:11px;margin-bottom:14px}
+.card-h h2,.card-h h3{flex:1;min-width:0;font-size:12.5px;letter-spacing:.17em;text-transform:uppercase;font-weight:700;color:#cfe0ff}
+.ico{width:34px;height:34px;flex:none;border-radius:11px;display:grid;place-items:center;color:var(--cyan);
+  background:rgba(47,123,255,.15);border:1px solid var(--line-2)}
+
+.chip{display:inline-flex;align-items:center;gap:6px;max-width:100%;padding:5px 11px;border-radius:99px;
+  font-size:12px;font-weight:600;letter-spacing:.04em;line-height:1.35;
+  color:#bcd2ff;background:rgba(47,123,255,.1);border:1px solid var(--line)}
+.chip.call{color:var(--call);background:rgba(22,227,160,.1);border-color:rgba(22,227,160,.34)}
+.chip.put{color:var(--put);background:rgba(255,75,110,.1);border-color:rgba(255,75,110,.34)}
+.chip.wait{color:var(--wait);background:rgba(255,184,74,.1);border-color:rgba(255,184,74,.34)}
+.chip.mute{color:var(--muted);background:rgba(138,155,196,.08);border-color:rgba(138,155,196,.2)}
+.chip.name{min-width:0}
+.chip.name span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;display:block}
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+
+/* ---------- 1. Upload ---------- */
+.drop{
+  position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;
+  width:100%;min-height:250px;padding:26px 16px;text-align:center;overflow:hidden;
+  border:1.5px dashed rgba(110,160,255,.4);border-radius:20px;
+  background:radial-gradient(90% 80% at 50% 0%,rgba(47,123,255,.2),transparent 70%),rgba(5,10,26,.55);
+  transition:border-color .2s,background .2s,transform .15s;
+}
+.drop:active{transform:scale(.99)}
+.drop::after{content:"";position:absolute;left:0;right:0;top:0;height:2px;opacity:.7;pointer-events:none;
+  background:linear-gradient(90deg,transparent,var(--cyan),transparent);box-shadow:0 0 14px var(--cyan);
+  animation:sweep 3.6s ease-in-out infinite}
+@keyframes sweep{0%{transform:translateY(0);opacity:0}15%{opacity:.7}85%{opacity:.7}100%{transform:translateY(250px);opacity:0}}
+body.dragging .drop,.drop:hover{border-color:var(--cyan);background:radial-gradient(90% 80% at 50% 0%,rgba(56,214,255,.24),transparent 70%),rgba(5,10,26,.6)}
+.corner{position:absolute;width:20px;height:20px;border:2px solid var(--cyan);opacity:.75;pointer-events:none}
+.corner.tl{left:10px;top:10px;border-right:0;border-bottom:0;border-top-left-radius:8px}
+.corner.tr{right:10px;top:10px;border-left:0;border-bottom:0;border-top-right-radius:8px}
+.corner.bl{left:10px;bottom:10px;border-right:0;border-top:0;border-bottom-left-radius:8px}
+.corner.br{right:10px;bottom:10px;border-left:0;border-top:0;border-bottom-right-radius:8px}
+.drop-icon{width:70px;height:70px;border-radius:22px;display:grid;place-items:center;color:#d5e6ff;
+  background:linear-gradient(145deg,rgba(47,123,255,.42),rgba(56,214,255,.12));
+  border:1px solid var(--line-2);box-shadow:0 0 36px rgba(47,123,255,.45);animation:float 4s ease-in-out infinite}
+@keyframes float{50%{transform:translateY(-5px)}}
+.drop strong{font-family:var(--display);font-size:17.5px;font-weight:700;letter-spacing:.01em}
+.drop small{color:var(--muted);font-size:13.5px}
+.formats{display:flex;flex-wrap:wrap;justify-content:center;gap:6px;margin-top:2px}
+.formats span{font-size:11px;letter-spacing:.1em;padding:4px 10px;border-radius:99px;border:1px solid var(--line);color:#a9bde8;background:rgba(47,123,255,.08)}
+
+.btn{min-height:50px;width:100%;border-radius:15px;display:flex;align-items:center;justify-content:center;gap:9px;
+  font-size:14.5px;font-weight:600;letter-spacing:.02em;transition:background .2s,transform .15s,opacity .2s}
+.btn:active{transform:scale(.97)}
+.btn:disabled{opacity:.4;pointer-events:none}
+.btn-soft{color:#d6e5ff;border:1px solid var(--line-2);background:rgba(47,123,255,.12)}
+.btn-soft:active{background:rgba(47,123,255,.24)}
+.btn-danger{color:#ffb9c6;border:1px solid rgba(255,75,110,.34);background:rgba(255,75,110,.08)}
+.btn-primary{color:#04101f;border:0;background:linear-gradient(135deg,#4ea1ff,#38d6ff)}
+.empty-actions{display:flex;flex-direction:column;gap:10px;margin-top:12px}
+.tiny{font-size:12.5px;line-height:1.5;color:var(--muted);text-align:center}
+
+.frame{position:relative;border-radius:18px;overflow:hidden;border:1px solid var(--line-2);background:#02050f;
+  box-shadow:0 0 0 1px rgba(47,123,255,.1),0 18px 40px -18px rgba(47,123,255,.55)}
+.frame img{display:block;width:100%;max-height:58vh;object-fit:contain;background:#02050f}
+.scan{position:absolute;inset:0;pointer-events:none;opacity:0;transform:translateY(-100%);
+  background:linear-gradient(180deg,transparent 55%,rgba(56,214,255,.22) 92%,rgba(160,232,255,.95) 100%)}
+.loading .scan{opacity:1;animation:scan 1.9s cubic-bezier(.45,.05,.55,.95) infinite}
+@keyframes scan{from{transform:translateY(-100%)}to{transform:translateY(100%)}}
+.frame-status{position:absolute;left:50%;bottom:12px;transform:translateX(-50%);display:none;align-items:center;gap:8px;
+  padding:7px 14px;border-radius:99px;font-size:11.5px;font-weight:600;letter-spacing:.1em;white-space:nowrap;text-transform:uppercase;
+  background:rgba(4,10,26,.82);border:1px solid var(--line-2);color:#cfe6ff}
+.loading .frame-status{display:flex}
+.dot{width:8px;height:8px;border-radius:50%;background:var(--cyan);box-shadow:0 0 10px var(--cyan);animation:pulse 1.1s ease-in-out infinite}
+.meta-row{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+.img-actions{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:12px}
+
+/* ---------- 2. Analyze ---------- */
+.analyze-wrap{display:flex;flex-direction:column;gap:10px;animation:rise .55s .08s cubic-bezier(.2,.8,.2,1) both}
+.analyze{
+  position:relative;width:100%;min-height:70px;border-radius:20px;overflow:hidden;
+  display:flex;align-items:center;justify-content:center;gap:12px;color:#fff;
+  font-family:var(--display);font-weight:700;font-size:17px;letter-spacing:.16em;text-transform:uppercase;
+  background:linear-gradient(135deg,#1f63ff 0%,#3d8bff 48%,#38cfff 100%);
+  box-shadow:0 0 0 1px rgba(255,255,255,.2) inset,0 10px 40px -6px rgba(47,123,255,.85),0 0 50px rgba(47,123,255,.35);
+  animation:glow 2.6s ease-in-out infinite;transition:transform .15s,filter .25s;
+}
+.analyze::before{content:"";position:absolute;top:0;bottom:0;left:-50%;width:35%;transform:skewX(-20deg);
+  background:linear-gradient(100deg,transparent,rgba(255,255,255,.38),transparent);animation:shine 3.4s ease-in-out infinite}
+@keyframes shine{0%,55%{left:-50%}100%{left:130%}}
+@keyframes glow{
+  0%,100%{box-shadow:0 0 0 1px rgba(255,255,255,.2) inset,0 10px 40px -6px rgba(47,123,255,.8),0 0 40px rgba(47,123,255,.3)}
+  50%{box-shadow:0 0 0 1px rgba(255,255,255,.28) inset,0 12px 50px -4px rgba(56,214,255,.9),0 0 70px rgba(56,214,255,.45)}
+}
+.analyze:not(:disabled):active{transform:scale(.98)}
+.analyze:disabled{filter:saturate(.2) brightness(.5);animation:none;box-shadow:none}
+.analyze:disabled::before{display:none}
+.analyze.busy:disabled{filter:saturate(.9) brightness(.85);cursor:progress;animation:glow 1.6s ease-in-out infinite}
+.analyze.busy:disabled::before{display:block}
+.spinner{display:none;width:22px;height:22px;border-radius:50%;border:2.5px solid rgba(255,255,255,.35);border-top-color:#fff;animation:spin .8s linear infinite}
+.busy .spinner{display:block}
+.busy .bolt{display:none}
+@keyframes spin{to{transform:rotate(360deg)}}
+.link-btn{align-self:center;min-height:44px;padding:0 18px;font-size:13.5px;font-weight:600;color:#ffb9c6;text-decoration:underline;text-underline-offset:3px}
+.hint{text-align:center;font-size:13px;color:var(--muted)}
+
+.error{display:flex;gap:12px;align-items:flex-start;padding:14px 16px;border-radius:16px;font-size:14px;
+  background:rgba(255,75,110,.1);border:1px solid rgba(255,75,110,.4);color:#ffd3db;animation:rise .35s both}
+.error>svg{margin-top:2px;color:var(--put)}
+.error-body{min-width:0;flex:1}
+.error b{display:block;color:#fff;font-weight:600;margin-bottom:2px}
+.error .detail{display:block;margin-top:6px;font-size:13px;color:#ffb9c6;opacity:.92}
+.error .btn{margin-top:10px;min-height:44px;font-size:13.5px;width:auto;padding:0 16px;display:inline-flex}
+
+/* ---------- 3. Result ---------- */
+.result{display:flex;flex-direction:column;gap:14px;scroll-margin-top:84px}
+.result>*{animation-delay:calc(var(--i,0)*80ms)}
+
+.signal{--sig:var(--wait);--sig-rgb:255,184,74;overflow:hidden;--b1:rgba(var(--sig-rgb),.7);--b2:rgba(var(--sig-rgb),.25)}
+.signal[data-signal="CALL"]{--sig:var(--call);--sig-rgb:22,227,160}
+.signal[data-signal="PUT"]{--sig:var(--put);--sig-rgb:255,75,110}
+.signal::after{content:"";position:absolute;left:-20%;right:-20%;bottom:-60%;height:80%;pointer-events:none;
+  background:radial-gradient(closest-side,rgba(var(--sig-rgb),.3),transparent)}
+.signal-row{position:relative;z-index:1;display:flex;align-items:center;justify-content:space-between;gap:12px}
+.eyebrow{display:flex;align-items:center;gap:9px;font-size:11px;letter-spacing:.2em;text-transform:uppercase;color:var(--muted);font-weight:600}
+.sig-icon{width:30px;height:30px;border-radius:10px;display:grid;place-items:center;color:var(--sig);
+  background:rgba(var(--sig-rgb),.14);border:1px solid rgba(var(--sig-rgb),.42)}
+.signal-word{margin-top:10px;font-family:var(--display);font-weight:800;font-size:clamp(44px,15vw,64px);line-height:1;letter-spacing:.04em;
+  color:var(--sig);text-shadow:0 0 30px rgba(var(--sig-rgb),.65)}
+.signal-sub{margin-top:8px;font-size:13px;font-weight:600;letter-spacing:.06em;color:rgba(var(--sig-rgb),.95)}
+.ring{position:relative;flex:none;width:112px;text-align:center}
+.ring svg{display:block;width:112px;height:112px}
+.ring-bg{fill:none;stroke:rgba(110,160,255,.14);stroke-width:7}
+.ring-fg{fill:none;stroke:var(--sig);stroke-width:7;stroke-linecap:round;stroke-dasharray:251.33;stroke-dashoffset:251.33;
+  transition:stroke-dashoffset 1.2s cubic-bezier(.2,.8,.2,1);filter:drop-shadow(0 0 6px rgba(var(--sig-rgb),.75))}
+.ring-val{position:absolute;left:0;right:0;top:0;height:112px;display:flex;align-items:center;justify-content:center;font-family:var(--display);font-weight:700}
+.ring-val b{font-size:29px;font-weight:700}
+.ring-val i{font-style:normal;font-size:13px;color:var(--muted);margin:6px 0 0 1px}
+.ring.na .ring-val i{display:none}
+.ring-lab{display:block;margin-top:2px;font-size:10.5px;letter-spacing:.16em;text-transform:uppercase;color:var(--muted);font-weight:600}
+.signal .chips{position:relative;z-index:1;margin-top:16px}
+.fine{position:relative;z-index:1;margin-top:12px;font-size:12px;line-height:1.55;color:var(--muted)}
+
+.body{font-size:15px;color:var(--ink-2);line-height:1.7}
+.body p+p{margin-top:9px}
+.empty{font-size:14px;color:var(--muted);font-style:italic}
+.list{list-style:none;display:grid;gap:9px}
+.list li{position:relative;padding-left:18px;font-size:15px;color:var(--ink-2);line-height:1.6}
+.list li::before{content:"";position:absolute;left:2px;top:.68em;width:6px;height:6px;border-radius:50%;background:var(--cyan);box-shadow:0 0 8px var(--cyan)}
+.divider{height:1px;margin:14px 0;background:rgba(110,160,255,.14)}
+
+.trend-line{display:flex;align-items:center;gap:12px}
+.trend-badge{width:42px;height:42px;border-radius:14px;display:grid;place-items:center;font-size:16px;font-weight:700;flex:none;
+  color:var(--muted);background:rgba(138,155,196,.1);border:1px solid rgba(138,155,196,.26)}
+.trend-badge.up{color:var(--call);background:rgba(22,227,160,.12);border-color:rgba(22,227,160,.4)}
+.trend-badge.down{color:var(--put);background:rgba(255,75,110,.12);border-color:rgba(255,75,110,.4)}
+.trend-badge.sideways{color:var(--wait);background:rgba(255,184,74,.12);border-color:rgba(255,184,74,.4)}
+.trend-line strong{font-family:var(--display);font-size:22px;font-weight:700;letter-spacing:.02em}
+
+.grid2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.mini{padding:14px}
+.mini .card-h{margin-bottom:12px;gap:9px}
+.mini .card-h h3{font-size:11px;letter-spacing:.13em}
+.mini .ico{width:30px;height:30px;border-radius:10px;color:rgb(var(--t));background:rgba(var(--t),.12);border-color:rgba(var(--t),.38)}
+.mini.support{--t:22,227,160;--b1:rgba(22,227,160,.5);--b2:rgba(22,227,160,.12)}
+.mini.resist{--t:255,75,110;--b1:rgba(255,75,110,.5);--b2:rgba(255,75,110,.12)}
+.lvls{display:grid;gap:8px}
+.lvl{padding:9px 11px;border-radius:12px;font-size:14px;font-weight:600;line-height:1.4;font-variant-numeric:tabular-nums;
+  color:#eaf1ff;background:rgba(var(--t),.1);border:1px solid rgba(var(--t),.28)}
+.mini .empty{font-size:13px}
+
+.risk{--b1:rgba(255,184,74,.55);--b2:rgba(255,184,74,.14);background:linear-gradient(160deg,rgba(62,42,10,.4),rgba(14,18,36,.6))}
+.risk .ico{color:var(--wait);background:rgba(255,184,74,.12);border-color:rgba(255,184,74,.38)}
+.risk .card-h h3{color:#ffd9a0}
+.risk .list li::before{background:var(--wait);box-shadow:0 0 8px var(--wait)}
+.disclaimer{margin-top:12px;font-size:13.5px;line-height:1.65;color:#e8d6b4}
+.res-meta{text-align:center;font-size:11.5px;color:var(--muted);letter-spacing:.04em;padding:2px 8px}
+
+/* ---------- Settings sheet ---------- */
+dialog.sheet{margin:auto auto 0;inset-block:0;width:min(560px,100%);max-width:100%;max-height:92vh;max-height:92dvh;
+  padding:0;border:0;background:transparent;color:var(--ink);overflow:auto;overscroll-behavior:contain}
+dialog.sheet::backdrop{background:rgba(1,3,10,.74)}
+dialog.sheet[open]{animation:sheetUp .3s cubic-bezier(.2,.8,.2,1)}
+@keyframes sheetUp{from{transform:translateY(40px);opacity:0}to{transform:none;opacity:1}}
+.sheet-in{border-radius:26px 26px 0 0;padding:10px 18px calc(22px + env(safe-area-inset-bottom));
+  background:linear-gradient(170deg,#0f1c46,#070d22 70%);border:1px solid var(--line-2);border-bottom:0;
+  box-shadow:0 -20px 60px -20px rgba(47,123,255,.45)}
+.grab{width:42px;height:4px;border-radius:4px;background:rgba(160,190,255,.3);margin:2px auto 12px}
+.sheet-h{display:flex;align-items:center;justify-content:space-between;margin-bottom:6px}
+.sheet-h h2{font-family:var(--display);font-size:18px;font-weight:700;letter-spacing:.04em}
+.sec{margin-top:18px}
+.sec h3{font-size:11.5px;letter-spacing:.17em;text-transform:uppercase;color:var(--blue-2);font-weight:700;margin-bottom:10px}
+.kv-grid{display:grid;grid-template-columns:auto 1fr;gap:9px 14px;font-size:14px;margin-bottom:12px}
+.kv-grid dt{color:var(--muted)}
+.kv-grid dd{text-align:right;font-weight:600;color:var(--ink)}
+.kv-grid dd.ok{color:var(--call)}
+.kv-grid dd.bad{color:var(--put)}
+.kv-grid dd.warn{color:var(--wait)}
+.field{display:flex;gap:8px;margin:10px 0}
+.field input{flex:1;min-width:0;min-height:50px;padding:0 14px;border-radius:14px;font:inherit;font-size:16px;color:var(--ink);
+  background:rgba(5,10,26,.7);border:1px solid var(--line-2)}
+.field input:focus{outline:none;border-color:var(--cyan);box-shadow:0 0 0 3px rgba(56,214,255,.18)}
+.field .btn{width:auto;padding:0 16px}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.sheet .tiny{text-align:left}
+
+/* ---------- Toast ---------- */
+.toast{position:fixed;left:50%;bottom:calc(22px + env(safe-area-inset-bottom));z-index:80;max-width:min(92vw,420px);
+  padding:11px 18px;border-radius:99px;font-size:13.5px;font-weight:600;text-align:center;color:#e6f0ff;
+  background:rgba(9,18,44,.94);border:1px solid var(--line-2);box-shadow:0 12px 30px -10px rgba(0,0,0,.8);
+  opacity:0;transform:translate(-50%,12px);pointer-events:none;transition:opacity .25s,transform .25s}
+.toast.show{opacity:1;transform:translate(-50%,0)}
+
+@media (max-width:359px){
+  .brand h1{font-size:12.5px;letter-spacing:.08em}
+  .grid2{grid-template-columns:minmax(0,1fr)}
+  .ring,.ring svg{width:96px}.ring svg{height:96px}.ring-val{height:96px}.ring-val b{font-size:25px}
+}
+@media (min-width:600px){.app{padding-top:28px}}
+@media (prefers-reduced-motion:reduce){
+  html{scroll-behavior:auto}
+  *,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}
+}
+</style>
+</head>
+<body>
+<div class="bg" aria-hidden="true"></div>
+
+<header class="topbar">
+  <div class="topbar-in">
+    <svg class="logo" viewBox="0 0 46 46" aria-hidden="true">
+      <defs>
+        <linearGradient id="lg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#4ea1ff"/><stop offset="1" stop-color="#1747d6"/></linearGradient>
+      </defs>
+      <rect x="1.5" y="1.5" width="43" height="43" rx="14" fill="url(#lg)"/>
+      <rect x="1.5" y="1.5" width="43" height="43" rx="14" fill="none" stroke="rgba(255,255,255,.38)"/>
+      <path d="M14 32V14l18 18V14" fill="none" stroke="#fff" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"/>
+      <circle cx="14" cy="14" r="2.6" fill="#bfe3ff"/><circle cx="32" cy="32" r="2.6" fill="#bfe3ff"/>
+    </svg>
+    <div class="brand">
+      <h1>NEXUS AI ANALYZER</h1>
+      <p class="status" id="status" data-state="checking"><span class="pulse" aria-hidden="true"></span><span id="statusText">AI SYSTEM · CHECKING</span></p>
+    </div>
+    <button type="button" class="icon-btn" id="settingsBtn" aria-label="Open settings" aria-haspopup="dialog">
+      <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></svg>
+    </button>
+  </div>
+</header>
+
+<main class="app" id="app">
+  <noscript><div class="card">JavaScript is required to use NEXUS AI.</div></noscript>
+
+  <!-- UPLOAD -->
+  <section class="card glass" id="uploadCard" aria-labelledby="tUpload" style="animation-delay:.04s">
+    <div class="card-h">
+      <span class="ico"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 16V5"/><path d="m7 9 5-5 5 5"/><path d="M4 15v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3"/></svg></span>
+      <h2 id="tUpload">Chart Upload</h2>
+      <span class="chip mute" id="limitChip">MAX 5 MB</span>
+    </div>
+
+    <input type="file" id="file" accept="image/png,image/jpeg,image/webp,.png,.jpg,.jpeg,.webp" hidden>
+
+    <div id="emptyState">
+      <button type="button" class="drop" id="drop" aria-label="Upload chart screenshot">
+        <span class="corner tl"></span><span class="corner tr"></span><span class="corner bl"></span><span class="corner br"></span>
+        <span class="drop-icon">
+          <svg viewBox="0 0 24 24" width="30" height="30" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 4v3"/><rect x="5" y="7" width="4" height="7" rx="1"/><path d="M7 14v2"/><path d="M13 7v2"/><rect x="11" y="9" width="4" height="6" rx="1"/><path d="M13 15v2"/><path d="M19 4v4"/><rect x="17" y="8" width="4" height="5" rx="1"/><path d="M19 13v3"/><path d="M4 21h16"/></svg>
+        </span>
+        <strong>Upload chart screenshot</strong>
+        <small>Tap to choose an image &middot; or drag &amp; drop</small>
+        <span class="formats"><span>PNG</span><span>JPG</span><span>JPEG</span><span>WEBP</span></span>
+      </button>
+      <div class="empty-actions">
+        <button type="button" class="btn btn-soft" id="pasteBtn">
+          <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="8" y="2" width="8" height="4" rx="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/></svg>
+          Paste Image
+        </button>
+        <p class="tiny">Use a clear screenshot with the latest candles visible. You can also press Ctrl+V while this page is open.</p>
+      </div>
+    </div>
+
+    <div id="preview" hidden>
+      <div class="frame" id="frame">
+        <img id="img" alt="Uploaded chart preview" decoding="async">
+        <div class="scan" aria-hidden="true"></div>
+        <div class="frame-status" aria-hidden="true"><span class="dot"></span>Analyzing chart</div>
+      </div>
+      <div class="meta-row">
+        <span class="chip mute name"><span id="metaName"></span></span>
+        <span class="chip mute" id="metaSize"></span>
+        <span class="chip mute" id="metaDim"></span>
+      </div>
+      <div class="img-actions">
+        <button type="button" class="btn btn-soft" id="replaceBtn">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 2v6h-6"/><path d="M3 12a9 9 0 0 1 15-6.7L21 8"/><path d="M3 22v-6h6"/><path d="M21 12a9 9 0 0 1-15 6.7L3 16"/></svg>
+          Replace
+        </button>
+        <button type="button" class="btn btn-danger" id="removeBtn">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/><path d="M10 11v6"/><path d="M14 11v6"/></svg>
+          Remove
+        </button>
+      </div>
+    </div>
+  </section>
+
+  <!-- ANALYZE -->
+  <section class="analyze-wrap" aria-label="Analyze">
+    <button type="button" class="analyze" id="analyzeBtn" disabled>
+      <svg class="bolt" viewBox="0 0 24 24" width="24" height="24" fill="currentColor" aria-hidden="true"><path d="M13 2 3 14h9l-1 8 10-12h-9l1-8z"/></svg>
+      <span class="spinner" aria-hidden="true"></span>
+      <span id="analyzeLabel">ANALYZE CHART</span>
+    </button>
+    <button type="button" class="link-btn" id="cancelBtn" hidden>Cancel analysis</button>
+    <p class="hint" id="hint">Upload or paste a chart screenshot to begin.</p>
+    <div class="error" id="error" role="alert" hidden>
+      <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/><path d="M12 9v4"/><path d="M12 17h.01"/></svg>
+      <div class="error-body">
+        <b id="errTitle">Something went wrong</b>
+        <span id="errMsg"></span>
+        <span class="detail" id="errDetail" hidden></span>
+        <button type="button" class="btn btn-soft" id="errAction" hidden>Open settings</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- RESULT -->
+  <section class="result" id="result" aria-labelledby="tResult" aria-live="polite" hidden>
+    <article class="card glass signal" id="signalCard" data-signal="WAIT" style="--i:0">
+      <div class="card-h">
+        <span class="ico"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></svg></span>
+        <h2 id="tResult">Analysis Result</h2>
+      </div>
+      <div class="signal-row">
+        <div>
+          <div class="eyebrow"><span class="sig-icon" id="sigIcon" aria-hidden="true"></span>AI Direction</div>
+          <div class="signal-word" id="signalWord">WAIT</div>
+          <p class="signal-sub" id="signalSub"></p>
+        </div>
+        <div class="ring" id="ring" role="img" aria-label="Confidence">
+          <svg viewBox="0 0 96 96" aria-hidden="true">
+            <circle class="ring-bg" cx="48" cy="48" r="40"/>
+            <circle class="ring-fg" id="ringFg" cx="48" cy="48" r="40" transform="rotate(-90 48 48)"/>
+          </svg>
+          <div class="ring-val"><b id="confNum">0</b><i>%</i></div>
+          <span class="ring-lab">Confidence</span>
+        </div>
+      </div>
+      <div class="chips" id="signalChips"></div>
+      <p class="fine">Confidence reflects the strength of the chart bias returned by the server (capped at 75%). It is not a win probability.</p>
+    </article>
+
+    <article class="card" style="--i:1">
+      <header class="card-h">
+        <span class="ico"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 7 13.5 15.5 8.5 10.5 2 17"/><path d="M16 7h6v6"/></svg></span>
+        <h3>Market Trend</h3>
+      </header>
+      <div id="trendBody"></div>
+    </article>
+
+    <div class="grid2" style="--i:2">
+      <article class="card mini support">
+        <header class="card-h">
+          <span class="ico"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 17V3"/><path d="m6 11 6 6 6-6"/><path d="M19 21H5"/></svg></span>
+          <h3>Support Level</h3>
+        </header>
+        <div id="supBody"></div>
+      </article>
+      <article class="card mini resist">
+        <header class="card-h">
+          <span class="ico"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m18 9-6-6-6 6"/><path d="M12 3v14"/><path d="M5 21h14"/></svg></span>
+          <h3>Resistance Level</h3>
+        </header>
+        <div id="resBody"></div>
+      </article>
+    </div>
+
+    <article class="card" style="--i:3">
+      <header class="card-h">
+        <span class="ico"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 3v3"/><rect x="6" y="6" width="4" height="9" rx="1"/><path d="M8 15v3"/><path d="M16 6v3"/><rect x="14" y="9" width="4" height="8" rx="1"/><path d="M16 17v4"/></svg></span>
+        <h3>Candlestick Pattern</h3>
+      </header>
+      <div id="patternBody"></div>
+    </article>
+
+    <article class="card" style="--i:4">
+      <header class="card-h">
+        <span class="ico"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 3v18h18"/><path d="m7 15 4-4 3 3 5-6"/></svg></span>
+        <h3>Technical Analysis</h3>
+      </header>
+      <div id="analysisBody"></div>
+    </article>
+
+    <article class="card risk" style="--i:5">
+      <header class="card-h">
+        <span class="ico"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/><path d="M12 9v4"/><path d="M12 17h.01"/></svg></span>
+        <h3>Risk Warning</h3>
+      </header>
+      <div id="riskBody"></div>
+    </article>
+
+    <p class="res-meta" id="metaLine"></p>
+  </section>
+</main>
+
+<!-- SETTINGS -->
+<dialog class="sheet" id="settings" aria-labelledby="setTitle">
+  <div class="sheet-in">
+    <div class="grab" aria-hidden="true"></div>
+    <header class="sheet-h">
+      <h2 id="setTitle">Settings</h2>
+      <button type="button" class="icon-btn" id="setClose" aria-label="Close settings">
+        <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
+      </button>
+    </header>
+
+    <section class="sec">
+      <h3>Server</h3>
+      <dl class="kv-grid" id="srvInfo"></dl>
+      <button type="button" class="btn btn-soft" id="recheckBtn">Re-check connection</button>
+    </section>
+
+    <section class="sec">
+      <h3>Access token</h3>
+      <p class="tiny">Only needed if the server has <code>APP_TOKEN</code> set. It is sent as the <code>X-API-Token</code> header and stored on this device only.</p>
+      <div class="field">
+        <input id="tokenInput" type="password" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="Access token" aria-label="Access token">
+        <button type="button" class="btn btn-soft" id="tokenToggle" aria-pressed="false">Show</button>
+      </div>
+      <div class="two">
+        <button type="button" class="btn btn-primary" id="tokenSave">Save</button>
+        <button type="button" class="btn btn-soft" id="tokenClear">Clear</button>
+      </div>
+    </section>
+  </div>
+</dialog>
+
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<script>
+(() => {
+  'use strict';
+
+  /* ---------- Config (mirrors main.py) ---------- */
+  const API_BASE = '';                              // '' = same origin (FastAPI serves static/index.html)
+  const ENDPOINT = API_BASE + '/api/analyze-image';
+  const HEALTH_URL = API_BASE + '/health';
+  const FIELD_NAME = 'file';                        // main.py: file: UploadFile = File(...)
+  const TOKEN_KEY = 'nexus.apiToken';               // optional X-API-Token (server APP_TOKEN)
+  const DEFAULT_MAX_MB = 5;                         // main.py default MAX_UPLOAD_MB; replaced by /health
+  const TIMEOUT_MS = 180000;                        // backend: 60s timeout x up to 3 attempts
+  const MAX_CONFIDENCE = 75;                        // never display above this
+  const ALLOWED_TYPES = ['image/png', 'image/jpeg', 'image/jpg', 'image/webp'];
+  const ALLOWED_EXT = /\.(png|jpe?g|webp)$/i;
+  const RING_C = 2 * Math.PI * 40;
+
+  /* ---------- Elements ---------- */
+  const $ = id => document.getElementById(id);
+  const statusEl = $('status'), statusText = $('statusText'), settingsBtn = $('settingsBtn');
+  const uploadCard = $('uploadCard'), limitChip = $('limitChip'), fileInput = $('file');
+  const emptyState = $('emptyState'), drop = $('drop'), pasteBtn = $('pasteBtn');
+  const previewEl = $('preview'), frame = $('frame'), img = $('img');
+  const metaName = $('metaName'), metaSize = $('metaSize'), metaDim = $('metaDim');
+  const replaceBtn = $('replaceBtn'), removeBtn = $('removeBtn');
+  const analyzeBtn = $('analyzeBtn'), analyzeLabel = $('analyzeLabel'), cancelBtn = $('cancelBtn'), hint = $('hint');
+  const errorBox = $('error'), errTitle = $('errTitle'), errMsg = $('errMsg'), errDetail = $('errDetail'), errAction = $('errAction');
+  const resultEl = $('result'), signalCard = $('signalCard'), signalWord = $('signalWord'), signalSub = $('signalSub'), sigIcon = $('sigIcon');
+  const ring = $('ring'), ringFg = $('ringFg'), confNum = $('confNum'), signalChips = $('signalChips');
+  const trendBody = $('trendBody'), supBody = $('supBody'), resBody = $('resBody');
+  const patternBody = $('patternBody'), analysisBody = $('analysisBody'), riskBody = $('riskBody'), metaLine = $('metaLine');
+  const dlg = $('settings'), setClose = $('setClose'), srvInfo = $('srvInfo'), recheckBtn = $('recheckBtn');
+  const tokenInput = $('tokenInput'), tokenToggle = $('tokenToggle'), tokenSave = $('tokenSave'), tokenClear = $('tokenClear');
+  const toastEl = $('toast');
+
+  const state = {
+    file: null, url: null, busy: false, preparing: false, cancelled: false,
+    ctrl: null, tick: null, t0: 0,
+    maxBytes: DEFAULT_MAX_MB * 1024 * 1024, health: null
+  };
+  const reduceMotion = !!(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches);
+
+  /* ---------- Helpers ---------- */
+  const el = (tag, cls, text) => {
+    const n = document.createElement(tag);
+    if (cls) n.className = cls;
+    if (text !== undefined) n.textContent = text;
+    return n;
+  };
+  const isObj = v => v !== null && typeof v === 'object' && !Array.isArray(v);
+  const clean = v => (v === null || v === undefined ? '' : String(v)).replace(/\*\*|__|`/g, '').replace(/^#{1,6}\s+/, '').trim();
+  const strList = v => Array.isArray(v) ? v.map(clean).filter(Boolean) : (clean(v) ? [clean(v)] : []);
+  const toNum = v => (typeof v === 'number' && isFinite(v)) ? v : (typeof v === 'string' && v.trim() !== '' && isFinite(+v) ? +v : null);
+  const cap = s => s ? s.charAt(0).toUpperCase() + s.slice(1) : s;
+  const fmtBytes = n => n >= 1048576 ? (n / 1048576).toFixed(n >= 10485760 ? 0 : 1) + ' MB' : Math.max(1, Math.round(n / 1024)) + ' KB';
+  const mbText = () => String(+(state.maxBytes / 1048576).toFixed(1)) + ' MB';
+
+  const store = {
+    get(k) { try { return localStorage.getItem(k) || ''; } catch (_) { return ''; } },
+    set(k, v) { try { localStorage.setItem(k, v); return true; } catch (_) { return false; } },
+    del(k) { try { localStorage.removeItem(k); } catch (_) { /* ignore */ } }
+  };
+  const getToken = () => store.get(TOKEN_KEY).trim();
+
+  let toastTimer = 0;
+  function toast(msg) {
+    toastEl.textContent = msg;
+    toastEl.classList.add('show');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => toastEl.classList.remove('show'), 2800);
+  }
+
+  class ApiError extends Error {
+    constructor(title, message, opts) { super(message || title); this.title = title; this.opts = opts || {}; }
+  }
+
+  /* ---------- Status + health (real data from /health) ---------- */
+  const STATUS_TEXT = {
+    checking: 'AI SYSTEM · CHECKING',
+    online: 'AI SYSTEM · ONLINE',
+    config: 'AI SYSTEM · NOT CONFIGURED',
+    offline: 'AI SYSTEM · OFFLINE'
+  };
+  function setStatus(s) { statusEl.dataset.state = s; statusText.textContent = STATUS_TEXT[s]; }
+
+  async function checkHealth() {
+    setStatus('checking');
+    const ctrl = new AbortController();
+    const t = setTimeout(() => ctrl.abort(), 8000);
+    try {
+      const res = await fetch(HEALTH_URL, { cache: 'no-store', signal: ctrl.signal, headers: { 'Accept': 'application/json' } });
+      if (!res.ok) throw new Error('health ' + res.status);
+      const h = await res.json();
+      if (!isObj(h)) throw new Error('health shape');
+      state.health = h;
+      const mb = toNum(h.max_upload_mb);
+      if (mb && mb > 0) state.maxBytes = Math.floor(mb * 1024 * 1024);
+      setStatus(h.claude_configured ? 'online' : 'config');
+    } catch (_) {
+      state.health = null;
+      setStatus('offline');
+    } finally {
+      clearTimeout(t);
+      limitChip.textContent = 'MAX ' + mbText().toUpperCase();
+      renderServerInfo();
+      syncUI();
+    }
+  }
+
+  function renderServerInfo() {
+    const h = state.health;
+    srvInfo.textContent = '';
+    const row = (k, v, cls) => { srvInfo.append(el('dt', '', k)); srvInfo.append(el('dd', cls || '', v)); };
+    if (!h) {
+      row('Connection', 'Not reachable', 'bad');
+      row('Max upload', mbText());
+      return;
+    }
+    row('Connection', 'Online', 'ok');
+    row('AI key', h.claude_configured ? 'Configured' : 'Not set', h.claude_configured ? 'ok' : 'warn');
+    if (h.model) row('Model', clean(h.model));
+    row('Max upload', mbText());
+    row('Token required', h.auth_required ? 'Yes' : 'No', h.auth_required ? 'warn' : '');
+  }
+
+  /* ---------- Image handling ---------- */
+  const fileOk = f => ALLOWED_TYPES.includes(f.type) || (!f.type && ALLOWED_EXT.test(f.name || ''));
+
+  function loadViaImg(file) {
+    return new Promise((resolve, reject) => {
+      const u = URL.createObjectURL(file), im = new Image();
+      im.onload = () => { URL.revokeObjectURL(u); resolve(im); };
+      im.onerror = () => { URL.revokeObjectURL(u); reject(new Error('decode')); };
+      im.src = u;
+    });
+  }
+  function loadBitmap(file) {
+    return ('createImageBitmap' in window) ? createImageBitmap(file).catch(() => loadViaImg(file)) : loadViaImg(file);
+  }
+
+  // Re-encodes an oversized screenshot as JPEG so it fits the server's upload limit.
+  async function fitToLimit(file, limit) {
+    const src = await loadBitmap(file);
+    const w0 = src.naturalWidth || src.width, h0 = src.naturalHeight || src.height;
+    if (!w0 || !h0) throw new Error('size');
+    const base = Math.min(1, 2400 / Math.max(w0, h0));
+    const target = limit * 0.96;
+    try {
+      for (const k of [1, 0.8, 0.64, 0.5, 0.4]) {
+        const c = document.createElement('canvas');
+        c.width = Math.max(1, Math.round(w0 * base * k));
+        c.height = Math.max(1, Math.round(h0 * base * k));
+        const ctx = c.getContext('2d');
+        ctx.fillStyle = '#fff';
+        ctx.fillRect(0, 0, c.width, c.height);
+        ctx.drawImage(src, 0, 0, c.width, c.height);
+        for (const q of [0.92, 0.82, 0.72]) {
+          const blob = await new Promise(res => c.toBlob(res, 'image/jpeg', q));
+          if (blob && blob.size <= target) {
+            const name = (file.name || 'chart').replace(/\.[^.]+$/, '') + '.jpg';
+            return new File([blob], name, { type: 'image/jpeg' });
+          }
+        }
+      }
+    } finally {
+      if (src && typeof src.close === 'function') src.close();
+    }
+    throw new Error('too big');
+  }
+
+  async function setFile(f) {
+    if (!f || state.busy || state.preparing) return;
+    hideError();
+    hideResult();
+    if (!fileOk(f)) {
+      showError('Unsupported file', 'Please choose a PNG, JPG, JPEG or WEBP chart screenshot.');
+      return;
+    }
+    let use = f;
+    if (f.size > state.maxBytes) {
+      state.preparing = true;
+      syncUI();
+      try {
+        use = await fitToLimit(f, state.maxBytes);
+        toast('Image optimized to fit the ' + mbText() + ' limit');
+      } catch (_) {
+        state.preparing = false;
+        syncUI();
+        showError('Image too large', 'The server accepts images up to ' + mbText() + '. Please crop the screenshot or choose a smaller one.');
+        return;
+      }
+      state.preparing = false;
+    }
+    if (!use.size) {
+      syncUI();
+      showError('Empty file', 'This file is empty. Please choose another screenshot.');
+      return;
+    }
+    if (state.url) URL.revokeObjectURL(state.url);
+    state.file = use;
+    state.url = URL.createObjectURL(use);
+    metaName.textContent = use.name || 'chart';
+    metaSize.textContent = fmtBytes(use.size);
+    metaDim.textContent = '';
+    metaDim.hidden = true;
+    img.onload = () => {
+      if (img.naturalWidth) { metaDim.textContent = img.naturalWidth + ' × ' + img.naturalHeight; metaDim.hidden = false; }
+    };
+    img.onerror = () => { clearImage(); showError('Unreadable image', 'This image could not be opened. Please try another screenshot.'); };
+    img.src = state.url;
+    emptyState.hidden = true;
+    previewEl.hidden = false;
+    syncUI();
+  }
+
+  function clearImage() {
+    if (state.busy) return;
+    if (state.url) URL.revokeObjectURL(state.url);
+    state.file = null; state.url = null;
+    img.removeAttribute('src');
+    previewEl.hidden = true;
+    emptyState.hidden = false;
+    hideError();
+    hideResult();
+    syncUI();
+  }
+
+  async function pasteFromClipboard() {
+    if (state.busy || state.preparing) return;
+    if (!navigator.clipboard || typeof navigator.clipboard.read !== 'function') {
+      showError('Paste not available', 'This browser or connection does not allow clipboard access. Use Upload instead, or press Ctrl+V on a desktop browser.');
+      return;
+    }
+    try {
+      const items = await navigator.clipboard.read();
+      for (const item of items) {
+        const type = item.types.find(t => ALLOWED_TYPES.includes(t)) || item.types.find(t => t.indexOf('image/') === 0);
+        if (type) {
+          const blob = await item.getType(type);
+          const ext = type === 'image/jpeg' ? 'jpg' : type.split('/')[1] || 'png';
+          await setFile(new File([blob], 'pasted-chart.' + ext, { type: blob.type || type }));
+          return;
+        }
+      }
+      showError('No image found', 'Copy a chart screenshot first, then tap Paste Image.');
+    } catch (err) {
+      if (err && err.name === 'NotAllowedError') {
+        showError('Clipboard blocked', 'Allow clipboard access for this site, or use Upload instead.');
+      } else {
+        showError('Could not paste', 'Reading the clipboard failed. Use Upload instead.');
+      }
+    }
+  }
+
+  /* ---------- UI state ---------- */
+  function syncUI() {
+    const has = !!state.file;
+    analyzeBtn.disabled = !has || state.busy || state.preparing;
+    analyzeBtn.classList.toggle('busy', state.busy);
+    analyzeBtn.setAttribute('aria-busy', String(state.busy));
+    if (!state.busy) analyzeLabel.textContent = 'ANALYZE CHART';
+    cancelBtn.hidden = !state.busy;
+    replaceBtn.disabled = removeBtn.disabled = state.busy;
+    pasteBtn.disabled = drop.disabled = state.busy || state.preparing;
+    frame.classList.toggle('loading', state.busy);
+
+    let text;
+    if (state.busy) text = 'Reading your chart. Please keep this page open.';
+    else if (state.preparing) text = 'Optimizing image to fit the upload limit…';
+    else if (has) text = 'Ready. Tap ANALYZE CHART to start.';
+    else if (state.health && state.health.auth_required && !getToken()) text = 'This server needs an access token. Open Settings (top right) to add it.';
+    else text = 'Upload or paste a chart screenshot to begin.';
+    hint.textContent = text;
+  }
+
+  function startTick() {
+    state.t0 = Date.now();
+    const update = () => { analyzeLabel.textContent = 'ANALYZING… ' + Math.floor((Date.now() - state.t0) / 1000) + 's'; };
+    update();
+    state.tick = setInterval(update, 1000);
+  }
+  function stopTick() { clearInterval(state.tick); state.tick = null; }
+
+  function showError(title, msg, opts) {
+    opts = opts || {};
+    errTitle.textContent = title;
+    errMsg.textContent = msg || '';
+    errMsg.hidden = !msg;
+    errDetail.textContent = opts.detail || '';
+    errDetail.hidden = !opts.detail;
+    errAction.hidden = opts.action !== 'settings';
+    errorBox.hidden = false;
+    errorBox.scrollIntoView({ behavior: reduceMotion ? 'auto' : 'smooth', block: 'nearest' });
+  }
+  function hideError() { errorBox.hidden = true; }
+  function hideResult() { resultEl.hidden = true; }
+
+  /* ---------- Errors from the backend ---------- */
+  function msgFrom(x) {
+    let out = '';
+    if (typeof x === 'string') out = x;
+    else if (Array.isArray(x)) out = x.map(i => (isObj(i) ? (i.msg || i.message || '') : String(i))).filter(Boolean).join('; ');
+    else if (isObj(x)) out = x.message || x.msg || x.detail || '';
+    out = String(out || '').trim();
+    if (/^\s*</.test(out)) return '';            // ignore HTML error pages
+    return out.length > 260 ? out.slice(0, 257) + '…' : out;
+  }
+
+  function httpError(status, data) {
+    let detail = '';
+    if (isObj(data)) detail = msgFrom(data.error) || msgFrom(data.detail) || msgFrom(data.message);
+    const map = {
+      400: ['Upload problem', 'The server could not process this image.'],
+      401: ['Access token required', 'The server needs a valid access token. Add it in Settings.'],
+      403: ['Access denied', 'The server refused this request.'],
+      404: ['Service not found', 'The analysis endpoint was not found. Open this page from the NEXUS AI server address.'],
+      413: ['Image too large', 'The image is larger than the server limit (' + mbText() + '). Try a smaller screenshot.'],
+      415: ['Unsupported image', 'The server accepts PNG, JPG, WEBP or GIF images only.'],
+      422: ['Image could not be processed', 'The server rejected this upload. Please try another clear screenshot.'],
+      429: ['Too many requests', 'Please wait a moment, then try again.'],
+      503: ['AI service unavailable', 'The AI service is not ready right now. Please try again shortly.'],
+      504: ['AI service timed out', 'The AI service took too long to answer. Please try again.']
+    };
+    const m = map[status] || (status >= 500
+      ? ['Analysis service error', 'The analysis service ran into a problem. Please try again shortly.']
+      : ['Analysis failed', 'The request could not be completed.']);
+    return new ApiError(m[0], m[1], { detail, action: status === 401 ? 'settings' : '' });
+  }
+
+  /* ---------- Response parsing (main.py contract) ---------- */
+  function parseResponse(data) {
+    if (!isObj(data)) return null;
+    const decision = String(data.decision || '').toUpperCase();
+    if (decision !== 'CALL' && decision !== 'PUT' && decision !== 'WAIT') return null;
+    return {
+      decision,
+      score: toNum(data.score),
+      strength: clean(data.strength),
+      v: isObj(data.vision) ? data.vision : null,
+      explanation: clean(data.explanation_bn),
+      disclaimer: clean(data.disclaimer),
+      model: clean(data.model),
+      rid: clean(data.request_id)
+    };
+  }
+
+  /* ---------- Rendering (textContent only — never innerHTML with server data) ---------- */
+  const SIGNAL = {
+    CALL: { sub: 'Bullish bias', icon: '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5"/><path d="m5 12 7-7 7 7"/></svg>' },
+    PUT:  { sub: 'Bearish bias', icon: '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14"/><path d="m19 12-7 7-7-7"/></svg>' },
+    WAIT: { sub: 'No clear edge', icon: '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M8 5v14"/><path d="M16 5v14"/></svg>' }
+  };
+  const TREND = {
+    up:       { label: 'Uptrend',   cls: 'up',       glyph: '▲' },
+    down:     { label: 'Downtrend', cls: 'down',     glyph: '▼' },
+    sideways: { label: 'Sideways',  cls: 'sideways', glyph: '▬' },
+    unclear:  { label: 'Unclear',   cls: '',         glyph: '?' }
+  };
+  const IND_LABEL = { rsi: 'RSI', macd: 'MACD', ema: 'EMA' };
+  const IND_TONE = { bullish: 'call', oversold: 'call', bearish: 'put', overbought: 'put', neutral: 'wait', mixed: 'wait', flat: 'wait', not_visible: 'mute' };
+
+  function empty(target, msg) { target.append(el('p', 'empty', msg || 'Not provided in this analysis.')); }
+
+  function fillChips(target, items, cls, emptyMsg) {
+    target.textContent = '';
+    if (!items.length) { empty(target, emptyMsg); return; }
+    const wrap = el('div', 'chips');
+    items.forEach(t => wrap.append(el('span', 'chip ' + (cls || ''), t)));
+    target.append(wrap);
+  }
+  function fillLevels(target, items) {
+    target.textContent = '';
+    if (!items.length) { empty(target, 'Not reported.'); return; }
+    const wrap = el('div', 'lvls');
+    items.forEach(t => wrap.append(el('div', 'lvl', t)));
+    target.append(wrap);
+  }
+  function addList(parent, items) {
+    const ul = el('ul', 'list');
+    items.forEach(t => ul.append(el('li', '', t)));
+    parent.append(ul);
+  }
+
+  function countUp(to) {
+    if (reduceMotion || to === 0) { confNum.textContent = String(to); return; }
+    const t0 = performance.now(), dur = 1000;
+    const step = now => {
+      const k = Math.min(1, (now - t0) / dur);
+      confNum.textContent = String(Math.round(to * (1 - Math.pow(1 - k, 3))));
+      if (k < 1) requestAnimationFrame(step);
+    };
+    requestAnimationFrame(step);
+  }
+
+  function render(r) {
+    const v = r.v || {};
+
+    // Direction + confidence
+    signalCard.dataset.signal = r.decision;
+    signalWord.textContent = r.decision;
+    sigIcon.innerHTML = SIGNAL[r.decision].icon;          // static, trusted markup
+    signalSub.textContent = SIGNAL[r.decision].sub;
+
+    const conf = r.score === null ? null : Math.min(MAX_CONFIDENCE, Math.round(Math.abs(r.score)));
+    ring.classList.toggle('na', conf === null);
+    ring.setAttribute('aria-label', conf === null ? 'Confidence not provided' : 'Confidence ' + conf + ' percent');
+    ringFg.style.strokeDashoffset = RING_C;
+    confNum.textContent = conf === null ? '—' : '0';
+
+    signalChips.textContent = '';
+    const asset = clean(v.asset_guess), tf = clean(v.timeframe_guess);
+    if (asset) signalChips.append(el('span', 'chip', asset));
+    if (tf) signalChips.append(el('span', 'chip', tf));
+    if (r.score !== null) signalChips.append(el('span', 'chip mute', 'Bias ' + (r.score > 0 ? '+' : '') + Math.round(r.score)));
+    if (r.strength) signalChips.append(el('span', 'chip mute', r.strength));
+    signalChips.hidden = !signalChips.children.length;
+
+    // Market trend
+    trendBody.textContent = '';
+    const tr = TREND[clean(v.trend).toLowerCase()];
+    if (tr) {
+      const line = el('div', 'trend-line');
+      line.append(el('span', 'trend-badge ' + tr.cls, tr.glyph), el('strong', '', tr.label));
+      trendBody.append(line);
+    } else empty(trendBody);
+
+    // Support / resistance / patterns
+    fillLevels(supBody, strList(v.support_levels));
+    fillLevels(resBody, strList(v.resistance_levels));
+    fillChips(patternBody, strList(v.candlestick_patterns), '', 'No notable candlestick pattern reported.');
+
+    // Technical analysis
+    analysisBody.textContent = '';
+    let any = false;
+    const ind = isObj(v.indicator_readings) ? v.indicator_readings : null;
+    if (ind) {
+      const row = el('div', 'chips');
+      Object.keys(IND_LABEL).forEach(k => {
+        const val = clean(ind[k]).toLowerCase();
+        if (!val) return;
+        const text = val === 'not_visible' ? 'Not visible' : cap(val.replace(/_/g, ' '));
+        row.append(el('span', 'chip ' + (IND_TONE[val] || ''), IND_LABEL[k] + ' · ' + text));
+      });
+      if (row.children.length) { analysisBody.append(row); any = true; }
+    }
+    const body = el('div', 'body');
+    const explain = clean(v.explanation_bn) || r.explanation;
+    if (explain) explain.split(/\n+/).map(s => s.trim()).filter(Boolean).forEach(p => body.append(el('p', '', p)));
+    if (body.children.length) {
+      if (any) analysisBody.append(el('div', 'divider'));
+      analysisBody.append(body); any = true;
+    }
+    const obs = strList(v.key_observations);
+    if (obs.length) {
+      if (any) analysisBody.append(el('div', 'divider'));
+      addList(analysisBody, obs); any = true;
+    }
+    if (!any) empty(analysisBody);
+
+    // Risk warning
+    riskBody.textContent = '';
+    const warns = strList(v.warnings);
+    if (warns.length) addList(riskBody, warns);
+    if (r.disclaimer) riskBody.append(el('p', 'disclaimer', r.disclaimer));
+    riskBody.append(el('p', 'disclaimer', 'AI analysis is not financial advice. Markets are unpredictable and any trade can lose money. Never risk more than you can afford to lose.'));
+
+    const meta = [];
+    if (r.model) meta.push('Model: ' + r.model);
+    if (r.rid) meta.push('Request: ' + r.rid);
+    metaLine.textContent = meta.join('  ·  ');
+    metaLine.hidden = !meta.length;
+
+    resultEl.hidden = false;
+    requestAnimationFrame(() => requestAnimationFrame(() => {
+      if (conf !== null) {
+        ringFg.style.strokeDashoffset = RING_C * (1 - conf / 100);
+        countUp(conf);
+      }
+      resultEl.scrollIntoView({ behavior: reduceMotion ? 'auto' : 'smooth', block: 'start' });
+    }));
+  }
+
+  /* ---------- Analyze ---------- */
+  async function analyze() {
+    if (!state.file || state.busy || state.preparing) return;
+    hideError();
+    hideResult();
+    state.busy = true;
+    state.cancelled = false;
+    syncUI();
+    startTick();
+
+    const body = new FormData();
+    body.append(FIELD_NAME, state.file, state.file.name || 'chart.png');
+    const headers = { 'Accept': 'application/json' };      // no Content-Type: the browser sets the multipart boundary
+    const token = getToken();
+    if (token) headers['X-API-Token'] = token;
+
+    const ctrl = new AbortController();
+    state.ctrl = ctrl;
+    let timedOut = false;
+    const timer = setTimeout(() => { timedOut = true; ctrl.abort(); }, TIMEOUT_MS);
+
+    try {
+      const res = await fetch(ENDPOINT, { method: 'POST', body, headers, signal: ctrl.signal });
+      const raw = await res.text();
+      let data = null;
+      try { data = JSON.parse(raw); } catch (_) { /* non-JSON body */ }
+
+      if (!res.ok) throw httpError(res.status, data);
+      if (isObj(data) && data.ok === false) {
+        throw new ApiError('Analysis failed', 'The server could not complete the analysis.', { detail: msgFrom(data.error) });
+      }
+
+      const r = parseResponse(data);
+      if (!r) throw new ApiError('Unexpected response', 'The server replied in a format this app does not understand. Please try again.');
+
+      if (r.v && r.v.chart_readable === false) {
+        const why = strList(r.v.warnings)[0] || clean(r.v.explanation_bn);
+        throw new ApiError('Chart not readable',
+          'The AI could not read a clear price chart in this image. Upload a sharper screenshot with the latest candles visible.',
+          { detail: why });
+      }
+      render(r);
+    } catch (err) {
+      if (err instanceof ApiError) {
+        showError(err.title, err.message, err.opts);
+      } else if (err && err.name === 'AbortError') {
+        if (timedOut) showError('Request timed out', 'The analysis is taking longer than expected. Please try again.');
+        else if (state.cancelled) toast('Analysis cancelled');
+        else showError('Request stopped', 'The request was interrupted. Please try again.');
+      } else {
+        showError('Connection problem', 'Could not reach the analysis server. Make sure it is running and that you opened this page from the server address.');
+        checkHealth();
+      }
+    } finally {
+      clearTimeout(timer);
+      stopTick();
+      state.ctrl = null;
+      state.busy = false;
+      syncUI();
+    }
+  }
+
+  /* ---------- Settings sheet ---------- */
+  function openSettings() {
+    tokenInput.value = getToken();
+    tokenInput.type = 'password';
+    tokenToggle.textContent = 'Show';
+    tokenToggle.setAttribute('aria-pressed', 'false');
+    renderServerInfo();
+    if (typeof dlg.showModal === 'function') dlg.showModal(); else dlg.setAttribute('open', '');
+    document.body.classList.add('locked');
+  }
+  function closeSettings() {
+    if (typeof dlg.close === 'function') dlg.close(); else dlg.removeAttribute('open');
+    document.body.classList.remove('locked');
+  }
+  dlg.addEventListener('close', () => document.body.classList.remove('locked'));
+  dlg.addEventListener('click', e => { if (e.target === dlg) closeSettings(); });   // tap on backdrop
+
+  settingsBtn.addEventListener('click', openSettings);
+  setClose.addEventListener('click', closeSettings);
+  errAction.addEventListener('click', openSettings);
+  recheckBtn.addEventListener('click', async () => {
+    recheckBtn.disabled = true;
+    await checkHealth();
+    recheckBtn.disabled = false;
+    toast(state.health ? 'Server reachable' : 'Server not reachable');
+  });
+  tokenToggle.addEventListener('click', () => {
+    const show = tokenInput.type === 'password';
+    tokenInput.type = show ? 'text' : 'password';
+    tokenToggle.textContent = show ? 'Hide' : 'Show';
+    tokenToggle.setAttribute('aria-pressed', String(show));
+  });
+  tokenSave.addEventListener('click', () => {
+    const t = tokenInput.value.trim();
+    if (!t) { toast('Enter a token first, or tap Clear'); return; }
+    if (store.set(TOKEN_KEY, t)) { toast('Token saved on this device'); hideError(); syncUI(); closeSettings(); }
+    else toast('Could not save: browser storage is blocked');
+  });
+  tokenClear.addEventListener('click', () => {
+    store.del(TOKEN_KEY);
+    tokenInput.value = '';
+    toast('Token removed');
+    syncUI();
+  });
+
+  /* ---------- Events: upload, drag & drop, paste ---------- */
+  drop.addEventListener('click', () => fileInput.click());
+  replaceBtn.addEventListener('click', () => { if (!state.busy) fileInput.click(); });
+  removeBtn.addEventListener('click', clearImage);
+  pasteBtn.addEventListener('click', pasteFromClipboard);
+  analyzeBtn.addEventListener('click', analyze);
+  cancelBtn.addEventListener('click', () => { state.cancelled = true; if (state.ctrl) state.ctrl.abort(); });
+  fileInput.addEventListener('change', () => {
+    const f = fileInput.files && fileInput.files[0];
+    fileInput.value = '';
+    if (f) setFile(f);
+  });
+
+  let dragDepth = 0;
+  const hasFiles = e => !!(e.dataTransfer && Array.from(e.dataTransfer.types || []).indexOf('Files') !== -1);
+  window.addEventListener('dragenter', e => { if (!hasFiles(e)) return; e.preventDefault(); dragDepth++; document.body.classList.add('dragging'); });
+  window.addEventListener('dragover', e => { if (!hasFiles(e)) return; e.preventDefault(); });
+  window.addEventListener('dragleave', e => {
+    if (!hasFiles(e)) return;
+    dragDepth = Math.max(0, dragDepth - 1);
+    if (!dragDepth) document.body.classList.remove('dragging');
+  });
+  window.addEventListener('drop', e => {
+    if (!hasFiles(e)) return;
+    e.preventDefault();
+    dragDepth = 0;
+    document.body.classList.remove('dragging');
+    const files = Array.from(e.dataTransfer.files || []);
+    const f = files.find(fileOk) || files[0];
+    if (f) setFile(f);
+  });
+
+  window.addEventListener('paste', e => {
+    const t = e.target;
+    if (t && /^(INPUT|TEXTAREA)$/.test(t.tagName)) return;     // let the token field paste text
+    const items = (e.clipboardData && e.clipboardData.items) || [];
+    for (const it of items) {
+      if (it.kind === 'file' && it.type.indexOf('image/') === 0) {
+        const f = it.getAsFile();
+        if (f) { e.preventDefault(); setFile(f); return; }
+      }
+    }
+  });
+
+  /* ---------- Init ---------- */
+  limitChip.textContent = 'MAX ' + mbText().toUpperCase();
+  syncUI();
+  checkHealth();
+})();
+</script>
+</body>
+</html>
